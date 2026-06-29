@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>รายงานฟันดี 0–5 ปี | MOPH Open Data</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Sarabun', 'Segoe UI', sans-serif;
+      background: #f4f3ef;
+      color: #1a1a18;
+      min-height: 100vh;
+    }
+
+    /* -------- layout -------- */
+    .page { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+    /* -------- header -------- */
+    .page-header { margin-bottom: 2rem; }
+    .page-header h1 { font-size: 22px; font-weight: 600; color: #1a1a18; }
+    .page-header p  { font-size: 14px; color: #6b6b67; margin-top: 4px; }
+
+    /* -------- controls -------- */
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 12px;
+      align-items: flex-end;
+      background: #fff;
+      border: 1px solid #e2e1da;
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+    .ctrl-group { display: flex; flex-direction: column; gap: 5px; }
+    .ctrl-group label { font-size: 12px; color: #888; }
+    .ctrl-group select,
+    .ctrl-group input {
+      height: 38px; border: 1px solid #d5d4cc; border-radius: 8px;
+      padding: 0 10px; font-size: 14px; color: #1a1a18;
+      background: #fafaf8; outline: none;
+    }
+    .ctrl-group select:focus,
+    .ctrl-group input:focus { border-color: #2a78d6; box-shadow: 0 0 0 3px rgba(42,120,214,0.12); }
+    .btn-fetch {
+      height: 38px; padding: 0 22px;
+      background: #2a78d6; color: #fff;
+      border: none; border-radius: 8px;
+      font-size: 14px; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+      align-self: flex-end;
+      transition: background 0.15s;
+    }
+    .btn-fetch:hover { background: #185fa5; }
+    .btn-fetch:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* -------- metrics -------- */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 1.5rem;
+    }
+    .metric-card {
+      background: #fff; border-radius: 10px;
+      border: 1px solid #e2e1da; padding: 1rem 1.1rem;
+    }
+    .metric-card .mlabel { font-size: 12px; color: #888; margin-bottom: 4px; }
+    .metric-card .mvalue { font-size: 24px; font-weight: 600; color: #1a1a18; }
+    .metric-card .msub   { font-size: 12px; color: #aaa; margin-top: 2px; }
+
+    /* -------- charts -------- */
+    .card {
+      background: #fff; border: 1px solid #e2e1da;
+      border-radius: 12px; padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .card-title {
+      font-size: 14px; font-weight: 500; color: #52514e;
+      margin-bottom: 12px;
+    }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+    .legend span { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #6b6b67; }
+    .legend-sq { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+    .chart-wrap { position: relative; width: 100%; }
+
+    /* -------- table -------- */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      text-align: left; padding: 8px 12px;
+      font-size: 12px; color: #888; font-weight: 400;
+      border-bottom: 1px solid #e2e1da; white-space: nowrap;
+    }
+    tbody td { padding: 9px 12px; border-bottom: 1px solid #f0efe9; color: #1a1a18; white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #fafaf8; }
+    .pill {
+      display: inline-block; padding: 2px 9px;
+      border-radius: 999px; font-size: 11px; font-weight: 500;
+    }
+    .pill-good { background: #d1f0e0; color: #1a6640; }
+    .pill-warn { background: #fef0c0; color: #7a5700; }
+    .pill-low  { background: #fde8e8; color: #7a1f1f; }
+
+    /* -------- status -------- */
+    #status {
+      text-align: center; font-size: 14px; color: #888;
+      padding: 3rem 1rem;
+      background: #fff; border: 1px solid #e2e1da; border-radius: 12px;
+    }
+    #status.error { color: #c0392b; }
+    #status.loading { color: #2a78d6; }
+
+    /* -------- footer -------- */
+    .footer { text-align: center; font-size: 12px; color: #bbb; margin-top: 2.5rem; }
+
+    @media print {
+      body { background: #fff; }
+      .controls { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="page-header">
+    <h1>🦷 รายงานเด็ก 0–5 ปี ฟันดีไม่มีผุ</h1>
+    <p>ข้อมูลจาก Open Data กระทรวงสาธารณสุข · แสดงผลรายเดือน</p>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="ctrl-group">
+      <label>ปีงบประมาณ (พ.ศ.)</label>
+      <select id="sel-year">
+        <option value="2569" selected>2569</option>
+        <option value="2568">2568</option>
+        <option value="2567">2567</option>
+        <option value="2566">2566</option>
+        <option value="2565">2565</option>
+      </select>
+    </div>
+    <div class="ctrl-group">
+      <label>รหัสจังหวัด</label>
+      <input type="text" id="inp-prov" value="60" placeholder="เช่น 60, 10" style="width:90px" />
+    </div>
+    <div class="ctrl-group">
+      <label>ชื่อจังหวัด (แสดงผล)</label>
+      <input type="text" id="inp-provname" value="นครสวรรค์" placeholder="ชื่อจังหวัด" style="width:150px" />
+    </div>
+    <button class="btn-fetch" id="btn-fetch" onclick="fetchData()">
+      ⟳ ดึงข้อมูล
+    </button>
+    <button class="btn-fetch" style="background:#52514e" onclick="window.print()">
+      🖨 พิมพ์รายงาน
+    </button>
+  </div>
+
+  <!-- Status / Content -->
+  <div id="status">กด "ดึงข้อมูล" เพื่อโหลดข้อมูลจาก MOPH Open Data</div>
+
+  <div id="content" style="display:none">
+    <!-- KPI -->
+    <div class="metrics" id="metrics-row"></div>
+
+    <!-- Bar chart -->
+    <div class="card">
+      <div class="card-title">จำนวนเด็กตรวจ vs ฟันดี รายเดือน</div>
+      <div class="legend">
+        <span><span class="legend-sq" style="background:#2a78d6"></span>เด็กฟันดี (ไม่มีผุ)</span>
+        <span><span class="legend-sq" style="background:#d0dfef; border:1px solid #b8cde0"></span>เด็กตรวจทั้งหมด</span>
+      </div>
+      <div class="chart-wrap" style="height:280px">
+        <canvas id="chart-bar" role="img" aria-label="กราฟแท่งเด็กฟันดีรายเดือน"></canvas>
+      </div>
+    </div>
+
+    <!-- Line chart -->
+    <div class="card">
+      <div class="card-title">ร้อยละเด็กฟันดี รายเดือน (%)</div>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="chart-line" role="img" aria-label="กราฟเส้นร้อยละฟันดีรายเดือน"></canvas>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card">
+      <div class="card-title">ตารางข้อมูลรายเดือน</div>
+      <div class="table-wrap">
+        <table id="data-table"></table>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">ข้อมูลจาก opendata.moph.go.th · สร้างด้วย Node.js + Chart.js</div>
+</div>
+
+<script>
+  const MONTHS_TH = ['ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.'];
+  let chartBar, chartLine;
+
+  async function fetchData() {
+    const year     = document.getElementById('sel-year').value;
+    const province = document.getElementById('inp-prov').value.trim();
+    const provName = document.getElementById('inp-provname').value.trim() || `จังหวัด ${province}`;
+    const btn      = document.getElementById('btn-fetch');
+    const status   = document.getElementById('status');
+    const content  = document.getElementById('content');
+
+    btn.disabled = true;
+    status.className = 'loading';
+    status.textContent = 'กำลังดึงข้อมูล...';
+    status.style.display = 'block';
+    content.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/moph', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tableName: 's_dental_0_5_cavity_free', year, province })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'API error');
+
+      const rows = Array.isArray(json) ? json : (json.data || json.rows || json.result || []);
+      if (!rows.length) throw new Error('ไม่พบข้อมูล กรุณาตรวจสอบรหัสจังหวัดหรือปี');
+
+      render(rows, year, provName);
+      status.style.display = 'none';
+      content.style.display = 'block';
+    } catch (e) {
+      status.className = 'error';
+      status.textContent = '⚠ ' + e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function render(rows, year, provName) {
+    // รวมข้อมูลตามเดือน
+    const byMonth = {};
+    rows.forEach(r => {
+      const m = parseInt(r.month || r.MONTH || r.เดือน || 0);
+      if (!m) return;
+      if (!byMonth[m]) byMonth[m] = { total: 0, free: 0 };
+      byMonth[m].total += parseInt(r.total || r.TOTAL || r.จำนวนตรวจ || 0);
+      byMonth[m].free  += parseInt(r.cavity_free || r.CAVITY_FREE || r.ฟันดี || r.free || 0);
+    });
+
+    const months = Object.keys(byMonth).map(Number).sort((a, b) => a - b);
+    const labels = months.map(m => {
+      const idx = m <= 3 ? m + 9 : m - 3;
+      return MONTHS_TH[idx - 1] || `เดือน ${m}`;
+    });
+    const totals = months.map(m => byMonth[m].total);
+    const frees  = months.map(m => byMonth[m].free);
+    const pcts   = months.map(m =>
+      byMonth[m].total > 0 ? +((byMonth[m].free / byMonth[m].total) * 100).toFixed(1) : 0
+    );
+
+    const sumTotal = totals.reduce((a, b) => a + b, 0);
+    const sumFree  = frees.reduce((a, b) => a + b, 0);
+    const avgPct   = sumTotal > 0 ? ((sumFree / sumTotal) * 100).toFixed(1) : '-';
+    const maxPct   = pcts.length ? Math.max(...pcts).toFixed(1) : '-';
+    const minPct   = pcts.length ? Math.min(...pcts).toFixed(1) : '-';
+
+    // KPI cards
+    document.getElementById('metrics-row').innerHTML = `
+      <div class="metric-card">
+        <div class="mlabel">เด็กตรวจทั้งหมด</div>
+        <div class="mvalue">${sumTotal.toLocaleString()}</div>
+        <div class="msub">${provName} ปี ${year}</div>
+      </div>
+      <div class="metric-card">
+        <div class="mlabel">เด็กฟันดีสะสม</div>
+        <div class="mvalue">${sumFree.toLocaleString()}</div>
+        <div class="msub">ไม่มีฟันผุ</div>
+      </div>
+      <div class="metric-card">
+        <div class="mlabel">ร้อยละเฉลี่ย</div>
+        <div class="mvalue">${avgPct}%</div>
+        <div class="msub">ฟันดีทุกเดือน</div>
+      </div>
+      <div class="metric-card">
+        <div class="mlabel">สูงสุด / ต่ำสุด</div>
+        <div class="mvalue">${maxPct}%</div>
+        <div class="msub">ต่ำสุด ${minPct}%</div>
+      </div>`;
+
+    // Bar chart
+    if (chartBar) chartBar.destroy();
+    chartBar = new Chart(document.getElementById('chart-bar'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: 'ตรวจทั้งหมด', data: totals, backgroundColor: '#d0dfef', borderRadius: 4, order: 2 },
+          { label: 'ฟันดี',        data: frees,  backgroundColor: '#2a78d6', borderRadius: 4, order: 1 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { font: { size: 12 }, autoSkip: false }, grid: { display: false } },
+          y: { ticks: { callback: v => v.toLocaleString() }, grid: { color: '#eeede8' } }
+        }
+      }
+    });
+
+    // Line chart
+    if (chartLine) chartLine.destroy();
+    chartLine = new Chart(document.getElementById('chart-line'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'ร้อยละฟันดี (%)', data: pcts,
+          borderColor: '#2a78d6', backgroundColor: 'rgba(42,120,214,0.07)',
+          borderWidth: 2.5, pointRadius: 5, pointBackgroundColor: '#2a78d6',
+          fill: true, tension: 0.3
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { font: { size: 12 }, autoSkip: false }, grid: { display: false } },
+          y: { min: 0, max: 100, ticks: { callback: v => v + '%' }, grid: { color: '#eeede8' } }
+        }
+      }
+    });
+
+    // Table
+    const tableRows = months.map((m, i) => {
+      const pct  = pcts[i];
+      const cls  = pct >= 70 ? 'pill-good' : pct >= 50 ? 'pill-warn' : 'pill-low';
+      return `<tr>
+        <td>${labels[i]} (เดือน ${m})</td>
+        <td style="text-align:right">${totals[i].toLocaleString()}</td>
+        <td style="text-align:right">${frees[i].toLocaleString()}</td>
+        <td style="text-align:right">${(totals[i] - frees[i]).toLocaleString()}</td>
+        <td style="text-align:right"><span class="pill ${cls}">${pct}%</span></td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('data-table').innerHTML = `
+      <thead>
+        <tr>
+          <th>เดือน</th>
+          <th style="text-align:right">ตรวจทั้งหมด (คน)</th>
+          <th style="text-align:right">ฟันดี (คน)</th>
+          <th style="text-align:right">มีฟันผุ (คน)</th>
+          <th style="text-align:right">ร้อยละ</th>
+        </tr>
+      </thead>
+      <tbody>${tableRows}</tbody>`;
+  }
+</script>
+</body>
+</html>
